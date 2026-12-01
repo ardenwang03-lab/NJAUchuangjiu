@@ -1,0 +1,96 @@
+{
+  "name": "就业食讯",
+  "source_priority": [
+    "“就业食讯”文字稿格式要求(1).docx",
+    "就业食讯标准).docx"
+  ],
+  "page": {
+    "size": "A4",
+    "top": 2.54,
+    "bottom": 2.54,
+    "left": 3.17,
+    "right": 3.17
+  },
+  "styles": {
+    "company": {
+      "font": "宋体",
+      "size_pt": 14,
+      "bold": true,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 0
+    },
+    "section": {
+      "font": "宋体",
+      "size_pt": 14,
+      "bold": true,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 0
+    },
+    "label": {
+      "font": "宋体",
+      "size_pt": 12,
+      "bold": false,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 0
+    },
+    "list": {
+      "font": "宋体",
+      "size_pt": 12,
+      "bold": false,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 24
+    },
+    "body": {
+      "font": "宋体",
+      "size_pt": 12,
+      "bold": false,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 24
+    },
+    "link": {
+      "font": "宋体",
+      "size_pt": 12,
+      "bold": false,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 21,
+      "underline": false
+    },
+    "instruction": {
+      "font": "宋体",
+      "size_pt": 12,
+      "bold": false,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 0
+    },
+    "credit": {
+      "font": "宋体",
+      "size_pt": 12,
+      "bold": false,
+      "alignment": "center",
+      "line_spacing": 1.5,
+      "first_line_indent_pt": 0
+    }
+  },
+  "images": {
+    "enabled": true,
+    "qr_code_resize": false,
+    "max_width_cm": null
+  },
+  "notes": [
+    "企业标题按格式要求为四号宋体加粗；样例中的三号标题不采用。",
+    "公司简介、招聘岗位、岗位简介、任职要求、简历投递为四号宋体加粗。",
+    "正文为小四宋体、首行缩进2字符、单倍行距；公司简介不超过四行、180字。",
+    "岗位职责、岗位薪资、工作地点为小四宋体标签，不缩进。",
+    "每家公司单独成页，从第二家公司起自动分页。",
+    "链接取消下划线；二维码及图片保持原尺寸。",
+    "黄色荧光标记处不变。",
+    "岗位介绍和任职要求前用分号、最后用句号，属于文字要求，需人工复核。"
+  ]
+}

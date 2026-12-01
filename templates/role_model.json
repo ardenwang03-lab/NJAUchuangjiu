@@ -1,0 +1,93 @@
+{
+  "name": "食光榜样",
+  "source_priority": [
+    "食光榜样文字稿（杨柳）.docx",
+    "食光榜样｜杨柳：但行好事，莫问前程.docx"
+  ],
+  "page": {
+    "size": "A4",
+    "top": 2.54,
+    "bottom": 2.54,
+    "left": 3.17,
+    "right": 3.17
+  },
+  "styles": {
+    "title": {
+      "font": "方正小标宋简体",
+      "size_pt": 14,
+      "bold": false,
+      "alignment": "center",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 0
+    },
+    "subtitle": {
+      "font": "宋体",
+      "size_pt": 10.5,
+      "bold": false,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 21
+    },
+    "h1": {
+      "font": "宋体",
+      "size_pt": 12,
+      "bold": true,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 0
+    },
+    "h2": {
+      "font": "宋体",
+      "size_pt": 10.5,
+      "bold": true,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 0
+    },
+    "qa": {
+      "font": "宋体",
+      "size_pt": 10.5,
+      "bold": true,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 0
+    },
+    "year": {
+      "font": "宋体",
+      "size_pt": 10.5,
+      "bold": false,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 0
+    },
+    "bullet": {
+      "font": "宋体",
+      "size_pt": 10.5,
+      "bold": false,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 0
+    },
+    "body": {
+      "font": "宋体",
+      "size_pt": 10.5,
+      "bold": false,
+      "alignment": "left",
+      "line_spacing": 1.0,
+      "first_line_indent_pt": 21
+    }
+  },
+  "images": {
+    "enabled": true,
+    "max_width_cm": 15.0,
+    "keep_ratio": true
+  },
+  "notes": [
+    "此模板根据杨柳文字稿样例提取，不代表已有正式书面规范。",
+    "主标题方正小标宋简体四号居中；一级标题小四宋体加粗；二级标题五号宋体加粗。",
+    "问：/答：整段加粗；长回答的后续段落保持常规字重，与样例一致。",
+    "年份单独一行；荣誉列表以 * 开头。",
+    "人物图片超出15cm时等比例缩小，不放大。",
+    "页面按样例设置为A4，页边距上下2.54cm、左右3.17cm。"
+  ]
+}
