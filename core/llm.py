@@ -95,6 +95,74 @@ JSON 结构：
 {raw}
 """
 
+ACTIVITY_SYSTEM_PROMPT = (
+    "你是高校食品学院学生组织的文案编辑，负责根据活动材料撰写二课堂活动总结和学时申请材料。"
+    "你只能使用材料中出现的真实信息，绝不能编造活动时间、地点、人数、嘉宾、成果或奖项。"
+)
+
+ACTIVITY_PROMPT = """请根据下面的活动材料，撰写活动总结内容，只输出一个 JSON 对象，不要输出解释，也不要输出 Markdown 代码块。
+
+JSON 结构：
+{{
+  "intro_long": "活动简介，200—350 字，用于活动总结的“一、活动简介”",
+  "gains": "活动收获，150—250 字，用于活动总结的“二、活动收获”",
+  "intro_short": "活动简介，80—150 字，用于学时申请表的“【活动简介】”"
+}}
+
+写作要求：
+1. 只使用材料中的真实信息，绝不编造人名、数字、时间、地点、奖项或成果。
+2. 使用正式、客观的书面语，第三人称，不用“我们觉得”等口语。
+3. 按“活动背景/目的—活动过程—活动内容—活动效果”的顺序组织，但不要写小标题。
+4. 不要使用任何项目符号、编号、圆点、星号或 Markdown。
+5. 不要堆砌“通过本次活动”“总结如下”这类套话，直接陈述事实与成效。
+6. 每部分连贯成文，不要分点。
+
+{extra}
+
+活动材料：
+{raw}
+"""
+
+
+ACTIVITY_EXTRACT_SYSTEM_PROMPT = (
+    "你是高校二课堂学时申请材料整理助手，负责从活动通知或活动材料中提取申请表字段。"
+    "只能使用原文出现的信息，绝不能编造；原文没有的字段一律留空字符串。"
+)
+
+ACTIVITY_EXTRACT_PROMPT = """请从下面的活动通知中提取《食品院二课堂活动申请表》所需信息，只输出一个 JSON 对象，不要输出解释，也不要输出 Markdown 代码块。
+
+JSON 结构：
+{{
+  "name": "活动名称",
+  "category": "活动分类，例如：讲座报告、志愿公益、文体活动；判断不了就留空",
+  "organizer": "承办组织",
+  "audience": "报名对象",
+  "sign_out": "是否签退，只填 是 或 否；没写就留空",
+  "allow_other": "同一时间是否允许参与其他活动，只填 是 或 否；没写就留空",
+  "signup_time": "报名起止时间",
+  "activity_time": "活动时间，保留日期和具体时段",
+  "contact": "联系人姓名",
+  "phone": "联系方式",
+  "location": "活动地点",
+  "people": "招募人数，只写数字",
+  "credit": "学时分值，只写数字",
+  "signup_method": "报名方式，保留问卷链接、群号等关键信息",
+  "signup_review": "报名审核方式，例如：无需审核；没写就留空"
+}}
+
+提取要求：
+1. 只使用通知中出现的信息，绝不编造。
+2. 没有提到的字段必须输出空字符串 ""，不要猜测。
+3. name 写完整活动名称，去掉【】、表情符号等装饰。
+4. people 和 credit 只写阿拉伯数字，去掉“人”“个”“学时”等单位。
+5. activity_time 和 signup_time 保留原文的日期、星期和时段。
+6. signup_method 如果有报名链接或 QQ 群号，一并保留。
+7. 不写通知以外的评价和推测。
+
+活动通知：
+{raw}
+"""
+
 
 def api_key_from_env():
     return os.environ.get("ZHIPU_API_KEY", "").strip()
@@ -189,6 +257,27 @@ def organize_employment(raw_text, api_key, model=DEFAULT_MODEL, extra_notes=""):
     return normalize_employment(parse_json_content(content))
 
 
+def organize_activity(raw_text, api_key, model=DEFAULT_MODEL, extra_notes=""):
+    raw = _check_input(raw_text, api_key, "活动材料")
+    prompt = ACTIVITY_PROMPT.format(
+        extra=f"补充要求：{extra_notes.strip()}" if extra_notes.strip() else "",
+        raw=raw,
+    )
+    content = _request_content(ACTIVITY_SYSTEM_PROMPT, prompt, api_key.strip(), model)
+    return normalize_activity(parse_json_content(content))
+
+
+def extract_activity_fields(raw_text, api_key, model=DEFAULT_MODEL):
+    raw = _check_input(raw_text, api_key, "活动通知")
+    content = _request_content(
+        ACTIVITY_EXTRACT_SYSTEM_PROMPT,
+        ACTIVITY_EXTRACT_PROMPT.format(raw=raw),
+        api_key.strip(),
+        model,
+    )
+    return normalize_activity_fields(parse_json_content(content))
+
+
 def parse_json_content(content):
     text = (content or "").strip()
     fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
@@ -203,10 +292,19 @@ def parse_json_content(content):
         raise RuntimeError(f"模型返回的 JSON 无法解析（{exc.msg}），请重试一次。") from exc
 
 
+_BULLET_PREFIX = re.compile(r"^\s*(?:[•●○◦▪▫◆◇■□·＊*]|[-–—](?=\s))\s*")
+
+
 def _text(value):
     if not isinstance(value, str):
         return ""
-    return re.sub(r"[ \t]+", " ", value).strip()
+    text = re.sub(r"[ \t]+", " ", value).strip()
+    while True:
+        cleaned = _BULLET_PREFIX.sub("", text).strip()
+        if cleaned == text:
+            break
+        text = cleaned
+    return text
 
 
 def _text_list(value):
@@ -350,3 +448,63 @@ def normalize_employment(data):
         credit = _text(credit)
 
     return {"companies": companies, "credit": credit}
+
+
+def normalize_activity(data):
+    if not isinstance(data, dict):
+        raise RuntimeError("模型返回的数据格式不对，请重试一次。")
+
+    result = {
+        "intro_long": _text(data.get("intro_long")),
+        "gains": _text(data.get("gains")),
+        "intro_short": _text(data.get("intro_short")),
+    }
+    if not result["intro_long"] and not result["gains"]:
+        raise RuntimeError("模型没有生成有效的总结内容，请重试一次。")
+    return result
+
+
+_ACTIVITY_FIELD_LABELS = {
+    "name": "活动名称",
+    "category": "活动分类",
+    "organizer": "承办组织",
+    "audience": "报名对象",
+    "sign_out": "是否签退",
+    "allow_other": "同一时间是否允许参与其他活动",
+    "signup_time": "报名起止",
+    "activity_time": "活动时间",
+    "contact": "联系人",
+    "phone": "联系方式",
+    "location": "地点",
+    "people": "人数",
+    "credit": "学时",
+    "signup_method": "报名方式",
+    "signup_review": "报名审核",
+}
+
+
+def _yes_no(value):
+    if value.startswith(("不", "否", "无")):
+        return "否"
+    if value.startswith(("是", "要", "需", "允许", "可以")):
+        return "是"
+    return value
+
+
+def normalize_activity_fields(data):
+    if not isinstance(data, dict):
+        raise RuntimeError("模型返回的数据格式不对，请重试一次。")
+
+    result = {}
+    for key, label in _ACTIVITY_FIELD_LABELS.items():
+        value = re.sub(rf"^{label}[：:]\s*", "", _text(data.get(key)))
+        if key == "name":
+            value = value.strip("【】[]「」《》 ")
+        elif key in {"sign_out", "allow_other"}:
+            value = _yes_no(value)
+        elif key == "people":
+            value = re.sub(r"^(\d+)\s*人?$", r"\1", value)
+        elif key == "credit":
+            value = re.sub(r"^(\d+(?:\.\d+)?)\s*个?\s*学时$", r"\1", value)
+        result[key] = value
+    return result
