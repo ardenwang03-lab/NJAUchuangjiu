@@ -7,11 +7,18 @@ import streamlit as st
 from docx import Document
 
 from core.batch import format_batch
+from core.credit import build_application_docx, build_summary_docx
 from core.employment import build_final_docx as build_employment_docx
 from core.employment import iter_blocks as employment_blocks
 from core.interview import build_final_docx as build_interview_docx
 from core.interview import iter_blocks as interview_blocks
-from core.llm import DEFAULT_MODEL, organize_employment, organize_interview
+from core.llm import (
+    DEFAULT_MODEL,
+    extract_activity_fields,
+    organize_activity,
+    organize_employment,
+    organize_interview,
+)
 from core.template_builder import build_template_docx
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -164,7 +171,7 @@ def render_blocks(blocks):
         elif kind in ("h1", "h2", "section", "qa", "label"):
             st.markdown(f"**{text}**")
         elif kind == "bullet":
-            st.markdown(f"- {text[2:]}")
+            st.write(re.sub(r"^[\s*•●○◦▪▫·\-–—]+", "", text))
         elif kind in ("instruction", "credit"):
             st.caption(text)
         else:
@@ -173,11 +180,37 @@ def render_blocks(blocks):
 
 check_password()
 
-st.title("食光排版助手")
-st.caption("就业食讯 · 食光榜样｜排版、智能整理与模板下载")
 
-tab_format, tab_smart, tab_template, tab_help = st.tabs(
-    ["排版导出", "智能整理", "模板下载", "使用说明"]
+@st.dialog("食光排版助手 · 快速上手")
+def show_guide():
+    st.markdown(
+        """
+        **五个栏目，按稿件类型选择：**
+
+        - **排版导出**：已有 Word 稿件，统一字体、行距和分页，支持批量下载。
+        - **智能整理**：粘贴采访稿或招聘信息，AI 整理后直接排版。
+        - **学时申请**：生成活动总结和学时申请表；参与名单需另行准备。
+        - **模板下载**：下载空白模板，新人照着填即可。
+        - **使用说明**：API Key、隐私说明和排版注意事项。
+
+        第一次使用建议先看「使用说明」。AI 整理结果请逐句核对事实。
+        """
+    )
+    if st.button("我知道了", type="primary", use_container_width=True):
+        st.rerun()
+
+
+st.title("食光排版助手")
+st.caption("就业食讯 · 食光榜样｜排版、智能整理、学时申请与模板下载")
+
+if not st.session_state.get("guide_seen"):
+    st.session_state["guide_seen"] = True
+    show_guide()
+
+api_key = get_api_key()
+
+tab_format, tab_smart, tab_credit, tab_template, tab_help = st.tabs(
+    ["排版导出", "智能整理", "学时申请", "模板下载", "使用说明"]
 )
 
 def upload_size(upload):
@@ -185,6 +218,15 @@ def upload_size(upload):
 
 
 with tab_format:
+    st.caption("已有 Word 稿件：统一字体、行距和分页，可一次处理多个文件并打包下载。")
+    with st.expander("本栏目怎么用"):
+        st.markdown(
+            """
+            1. 上传一个或多个 .docx 稿件。
+            2. 选择栏目（就业食讯 / 食光榜样），按需保留默认的排版选项。
+            3. 点击「开始排版」，完成后逐个下载，或打包下载全部。
+            """
+        )
     uploads = st.file_uploader(
         "上传 Word 文档（.docx，可多选）",
         type=["docx"],
@@ -297,6 +339,14 @@ with tab_format:
 with tab_smart:
     st.subheader("原始稿 → 自动整理并排版")
     st.caption("采访稿整理成《食光榜样》，招聘信息整理成《就业食讯》，再自动套用部门排版。")
+    with st.expander("本栏目怎么用"):
+        st.markdown(
+            """
+            1. 先选整理栏目（食光榜样 / 就业食讯）。
+            2. 粘贴原文，或上传 .docx / .txt；可填写补充要求。
+            3. 点击「开始智能整理」，核对预览后再下载 Word。
+            """
+        )
 
     mode = st.radio(
         "整理栏目",
@@ -348,8 +398,6 @@ with tab_smart:
         ),
         key=f"smart_extra_{mode_key}",
     )
-
-    api_key = get_api_key()
 
     if st.button("开始智能整理", type="primary", use_container_width=True, key="smart_run"):
         if len(raw_text.strip()) < 20:
@@ -405,6 +453,231 @@ with tab_smart:
             for item in stored.get("report", []):
                 st.write(f"• {item}")
 
+with tab_credit:
+    pending_fields = st.session_state.pop("credit_pending_fields", None)
+    if pending_fields:
+        for field, value in pending_fields.items():
+            widget_key = "credit_hours" if field == "credit" else f"credit_{field}"
+            st.session_state[widget_key] = value
+    if st.session_state.pop("credit_extract_done", False):
+        st.success("已根据通知填入能识别的字段，请核对补全后再生成。")
+
+    st.subheader("活动总结 + 学时申请单")
+    st.caption("根据一次活动生成「活动总结」和「学时申请单」两份 Word；参与名单本工具不生成，需要另行准备。")
+    with st.expander("本栏目怎么用"):
+        st.markdown(
+            """
+            1. 群里的活动通知可以粘贴到「从活动通知自动填表」，自动预填申请表信息。
+            2. 填写或核对活动名称和学时申请表信息。
+            3. 总结正文可以选「AI 根据材料生成」，粘贴活动策划或新闻稿；也可以自己写。
+            4. 点击生成后，分别下载活动总结和学时申请单。
+            5. 参与名单请用签到表或报名记录自行整理，随材料一起提交。
+            """
+        )
+    st.info("提醒：参与名单不由本工具生成，请承办组织自行准备并核对。")
+
+    activity_name = st.text_input(
+        "活动名称",
+        key="credit_name",
+        placeholder="例如：食品安全科普进社区志愿活动",
+    )
+
+    with st.expander("从活动通知自动填表（可选）"):
+        st.caption("把群里的活动通知整段粘贴进来，能识别的字段会自动填到下方表单；没有的字段留空，请人工补全。")
+        notice = st.text_area(
+            "活动通知",
+            height=180,
+            placeholder="例如：时间、地点、对象、招募人数、报名方式、学时……",
+            key="credit_notice",
+        )
+        if st.button("提取并填入表单", key="credit_extract"):
+            if len(notice.strip()) < 20:
+                st.warning("通知内容太短，请至少粘贴 20 个字。")
+            elif not api_key:
+                st.error("还没有配置智谱 API Key。")
+            else:
+                try:
+                    with st.spinner("正在提取申请表信息……"):
+                        fields = extract_activity_fields(
+                            notice,
+                            api_key,
+                            model=str(secret("ZHIPU_MODEL", DEFAULT_MODEL)),
+                        )
+                    filled = {key: value for key, value in fields.items() if value}
+                    if not filled:
+                        st.warning("没有提取到可用字段，请检查通知内容，或直接手动填写。")
+                    else:
+                        st.session_state["credit_pending_fields"] = filled
+                        st.session_state["credit_extract_done"] = True
+                        st.rerun()
+                except Exception as exc:
+                    st.error(f"提取失败：{exc}")
+
+    st.markdown("**总结正文**")
+    write_mode = st.radio(
+        "总结正文来源",
+        ["AI 根据材料生成", "我自己写"],
+        horizontal=True,
+        key="credit_mode",
+    )
+
+    material, extra = "", ""
+    intro_long, gains, intro_short = "", "", ""
+    if write_mode.startswith("AI"):
+        material = st.text_area(
+            "活动材料",
+            height=220,
+            placeholder="把活动策划、流程安排、现场记录、新闻稿或签到数据整段粘贴到这里……",
+            key="credit_material",
+        )
+        extra = st.text_input(
+            "补充要求（可选）",
+            placeholder="例如：突出志愿服务成效；不要写具体人名",
+            key="credit_extra",
+        )
+    else:
+        intro_long = st.text_area(
+            "活动简介（活动总结用，200—350 字）",
+            height=140,
+            key="credit_intro_long",
+        )
+        gains = st.text_area(
+            "活动收获（活动总结用，150—250 字）",
+            height=120,
+            key="credit_gains",
+        )
+        intro_short = st.text_area(
+            "活动简介（申请表用，80—150 字）",
+            height=100,
+            key="credit_intro_short",
+        )
+
+    st.markdown("**学时申请表信息**")
+    col_left, col_right = st.columns(2)
+    with col_left:
+        category = st.text_input("活动分类", key="credit_category", placeholder="例如：志愿公益")
+        organizer = st.text_input("承办组织", key="credit_organizer", placeholder="例如：食品科技学院科协")
+        audience = st.text_input("报名对象", key="credit_audience", placeholder="例如：全院本科生")
+        sign_out = st.text_input("是否签退", key="credit_sign_out", placeholder="是 / 否")
+        allow_other = st.text_input(
+            "同一时间是否允许参与其他活动", key="credit_allow_other", placeholder="是 / 否"
+        )
+        signup_time = st.text_input("报名起止", key="credit_signup_time", placeholder="例如：11月1日—11月5日")
+        activity_time = st.text_input("活动时间", key="credit_activity_time")
+    with col_right:
+        location = st.text_input("地点", key="credit_location")
+        people = st.text_input("人数", key="credit_people", placeholder="例如：50")
+        credit_hours = st.text_input("学时", key="credit_hours", placeholder="例如：2")
+        contact = st.text_input("联系人", key="credit_contact")
+        phone = st.text_input("联系方式", key="credit_phone")
+        signup_method = st.text_input("报名方式", key="credit_signup_method", placeholder="例如：问卷星报名")
+        signup_review = st.text_input("报名审核", key="credit_signup_review", placeholder="例如：无需审核")
+
+    field_values = {
+        "category": category.strip(),
+        "organizer": organizer.strip(),
+        "audience": audience.strip(),
+        "sign_out": sign_out.strip(),
+        "allow_other": allow_other.strip(),
+        "signup_time": signup_time.strip(),
+        "activity_time": activity_time.strip(),
+        "contact": contact.strip(),
+        "phone": phone.strip(),
+        "location": location.strip(),
+        "people": people.strip(),
+        "credit": credit_hours.strip(),
+        "signup_method": signup_method.strip(),
+        "signup_review": signup_review.strip(),
+    }
+    signature = "|".join(
+        [activity_name, write_mode, material, extra, intro_long, gains, intro_short]
+        + list(field_values.values())
+    )
+
+    if st.button(
+        "生成活动总结和学时申请单",
+        type="primary",
+        use_container_width=True,
+        key="credit_run",
+    ):
+        if not activity_name.strip():
+            st.warning("请先填写活动名称。")
+        elif write_mode.startswith("AI") and len(material.strip()) < 20:
+            st.warning("活动材料太短，请至少粘贴 20 个字，或改为「我自己写」。")
+        elif write_mode.startswith("AI") and not api_key:
+            st.error("还没有配置智谱 API Key。")
+        elif not write_mode.startswith("AI") and not (intro_long.strip() or gains.strip()):
+            st.warning("请至少填写活动简介或活动收获。")
+        else:
+            try:
+                with st.spinner("正在生成活动总结和学时申请单，请稍候……"):
+                    if write_mode.startswith("AI"):
+                        summary = organize_activity(
+                            material,
+                            api_key,
+                            model=str(secret("ZHIPU_MODEL", DEFAULT_MODEL)),
+                            extra_notes=extra,
+                        )
+                    else:
+                        summary = {
+                            "intro_long": intro_long.strip(),
+                            "gains": gains.strip(),
+                            "intro_short": intro_short.strip(),
+                        }
+                    data = {
+                        "name": activity_name.strip(),
+                        "intro_long": summary["intro_long"],
+                        "gains": summary["gains"],
+                        "intro_short": summary["intro_short"] or summary["intro_long"],
+                        **field_values,
+                    }
+                    st.session_state["credit_docs"] = {
+                        "signature": signature,
+                        "name": activity_name.strip(),
+                        "summary": build_summary_docx(data),
+                        "application": build_application_docx(data),
+                    }
+            except Exception as exc:
+                st.error(f"生成失败：{exc}")
+
+    stored = st.session_state.get("credit_docs")
+    if stored and stored["signature"] != signature:
+        st.session_state.pop("credit_docs", None)
+        stored = None
+
+    if stored:
+        st.divider()
+        st.subheader("下载文件")
+        st.warning("请核对活动名称、时间、地点、人数和学时：AI 生成内容可能出错，提交前必须人工复核。")
+        acknowledged = st.checkbox(
+            "我已知晓：参与名单需自行准备，本工具不生成名单。",
+            key="credit_ack",
+        )
+        stem = safe_filename(stored["name"], "活动")
+        col_summary, col_application = st.columns(2)
+        with col_summary:
+            st.download_button(
+                "下载活动总结",
+                data=stored["summary"],
+                file_name=f"{stem}_活动总结.docx",
+                mime=DOCX_MIME,
+                use_container_width=True,
+                disabled=not acknowledged,
+                key="credit_dl_summary",
+            )
+        with col_application:
+            st.download_button(
+                "下载学时申请单",
+                data=stored["application"],
+                file_name=f"{stem}_学时申请表.docx",
+                mime=DOCX_MIME,
+                use_container_width=True,
+                disabled=not acknowledged,
+                key="credit_dl_application",
+            )
+        if not acknowledged:
+            st.caption("勾选上方说明后即可下载。")
+
 with tab_template:
     st.subheader("新人模板下载")
     st.caption("只填写【】里的内容，字体、字号、行距不要改；提交前删除最后一页的填写说明。")
@@ -444,12 +717,18 @@ with tab_template:
     )
 
 with tab_help:
-    st.subheader("三步上手")
+    st.subheader("功能导航")
+    st.caption("第一次使用可以先看一遍五个栏目的分工。")
+    if st.button("打开功能导航", key="guide_open"):
+        show_guide()
+
+    st.subheader("上手流程")
     st.markdown(
         """
-        1. 到「模板下载」下载对应栏目的空白模板，按【】提示填写。
-        2. 填好的稿子到「排版导出」上传，自动统一格式后下载 Word。
-        3. 采访稿、招聘信息可以直接到「智能整理」粘贴原文，一键整理并排版。
+        1. 已有稿件：到「排版导出」上传 Word，自动统一格式后下载。
+        2. 采访稿、招聘信息：到「智能整理」粘贴原文，一键整理并排版。
+        3. 活动材料：到「学时申请」生成活动总结和学时申请表（名单另行准备）。
+        4. 新人写稿：到「模板下载」下载对应栏目的空白模板，按【】提示填写。
         """
     )
 
@@ -467,7 +746,7 @@ with tab_help:
     st.markdown(
         """
         - 「排版导出」完全在本机或本服务内处理，不发送给任何第三方。
-        - 「智能整理」会把采访稿或招聘文字发送给智谱模型用于整理，请勿放入身份证号、电话等敏感信息。
+        - 「智能整理」和「学时申请」的 AI 生成会把粘贴的文字发送给智谱模型，请勿放入身份证号、电话等敏感信息。
         - 上传的文件只在本次处理中使用，不会存入数据库。
         """
     )
